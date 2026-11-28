@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feliz Cumpleaños PONG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: festivo, retro, arcade de 1972
+   IDEA: un gabinete arcade de madera con su pantalla CRT, decorado para una fiesta
+   PICTURE: la pantalla de juego misma, grande, con scanlines y brillo fósforo
+   COLOUR and TYPE: madera oscura, negro CRT, blanco fósforo, acento dorado de fiesta; Press Start 2P + VT323
+   LAYOUT: marquesina con el título arriba, pantalla al centro, panel de controles abajo */
+:root{color-scheme:dark;--wood:#3a2414;--wood2:#5a3820;--crt:#050805;--ph:#e8ffe8;--gold:#ffcc33;--pink:#ff5d8f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#1d1230,#0a0612 70%);color:var(--ph);font:20px/1.3 "VT323",monospace;overflow-x:clip;display:flex;justify-content:center;align-items:flex-start;padding:16px}
+.cab{width:min(980px,100%);background:linear-gradient(90deg,var(--wood),var(--wood2) 50%,var(--wood));border-radius:18px;padding:clamp(10px,2vw,22px);box-shadow:0 30px 60px #000a,inset 0 2px 0 #ffffff22}
+.marquee{position:relative;text-align:center;padding:18px 10px 14px;border-radius:10px;background:linear-gradient(#22102e,#110818);border:3px solid #000;overflow:hidden}
+.marquee h1{margin:0;font:clamp(16px,3.6vw,34px)/1.3 "Press Start 2P",monospace;color:var(--gold);text-shadow:0 0 8px #ffcc3388,3px 3px 0 var(--pink);text-wrap:balance;animation:glow 1.6s ease-in-out infinite alternate}
+.marquee p{margin:8px 0 0;font-size:clamp(16px,2.2vw,22px);color:#d9c8ff}
+@keyframes glow{to{text-shadow:0 0 18px #ffcc33cc,3px 3px 0 var(--pink)}}
+.screen{position:relative;margin-top:14px;border-radius:14px;background:#000;padding:clamp(6px,1.4vw,14px);border:4px solid #111;box-shadow:inset 0 0 30px #000}
+canvas{display:block;width:100%;aspect-ratio:16/10;border-radius:10px;background:var(--crt);touch-action:none}
+.screen::after{content:"";position:absolute;inset:clamp(6px,1.4vw,14px);border-radius:10px;pointer-events:none;background:repeating-linear-gradient(#0000 0 2px,#0004 2px 4px),radial-gradient(ellipse,#0000 60%,#0008)}
+.panel{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:14px;padding:12px;border-radius:10px;background:#1a1a1a;border:3px solid #000}
+button{font:12px "Press Start 2P",monospace;min-height:44px;padding:0 14px;border-radius:8px;border:2px solid #000;background:#333;color:#fff;cursor:pointer;box-shadow:0 4px 0 #000}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #000}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.on{background:var(--gold);color:#000}
+.help{width:100%;text-align:center;color:#aaa;font-size:18px}
+.help b{color:var(--ph);font-weight:normal}
+@media(max-width:600px){button{font-size:10px;padding:0 10px}}
+@media(prefers-reduced-motion:reduce){.marquee h1{animation:none}}
+</style>
+</head>
+<body>
+<div class="cab">
+  <header class="marquee">
+    <h1>Feliz Cumpleaños PONG</h1>
+    <p>29 de noviembre de 1972 · Diseñado por Allan Alcorn · Atari</p>
+  </header>
+  <div class="screen"><canvas id="c" width="960" height="600" aria-label="Pantalla del juego Pong"></canvas></div>
+  <div class="panel">
+    <button id="b1" class="on">1 jugador</button>
+    <button id="b2">2 jugadores</button>
+    <button id="bp">Pausa</button>
+    <button id="br">Reiniciar</button>
+    <button id="bs">Sonido: sí</button>
+    <div class="help">Izquierda: <b>W / S</b> o ratón/táctil · Derecha: <b>↑ / ↓</b> · <b>Espacio</b> saca/pausa · Gana quien llegue a <b>11</b></div>
+  </div>
+</div>
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const W=960,H=600,PW=14,PH=90,BS=14,WIN=11;
+const L={y:H/2-PH/2,s:0},R={y:H/2-PH/2,s:0};
+let ball,state='intro',twoP=false,paused=false,sound=true,serveDir=1,winner='',confetti=[],flash=0,t0=performance.now();
+const keys={};let mouseY=null;
+
+// Sonido estilo Atari con WebAudio
+let ac=null;
+function beep(f,d){if(!sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+
+function resetBall(dir){ball={x:W/2,y:H/2,vx:0,vy:0,sp:0,wait:true,dir}}
+function serve(){const a=(Math.random()*.6-.3);ball.sp=6.5;ball.vx=Math.cos(a)*ball.sp*ball.dir;ball.vy=Math.sin(a)*ball.sp;ball.wait=false}
+function newGame(){L.s=R.s=0;L.y=R.y=H/2-PH/2;winner='';confetti=[];resetBall(Math.random()<.5?-1:1);state='play';paused=false;upd()}
+resetBall(1);
+
+function burst(n){for(let i=0;i<n;i++)confetti.push({x:W/2,y:H/3,vx:(Math.random()-.5)*12,vy:Math.random()*-10-2,c:['#ffcc33','#ff5d8f','#7df9ff','#b6ff6b','#fff'][i%5],r:Math.random()*Math.PI,l:180})}
+
+function hit(p,isLeft){
+  const rel=((ball.y+BS/2)-(p.y+PH/2))/(PH/2);
+  const ang=rel*Math.PI/3.2;
+  ball.sp=Math.min(ball.sp*1.06,15);
+  ball.vx=Math.cos(ang)*ball.sp*(isLeft?1:-1);
+  ball.vy=Math.sin(ang)*ball.sp;
+  beep(460,.05);
+}
+
+function step(){
+  const sp=9;
+  // izquierda: teclado o ratón
+  if(keys.w)L.y-=sp; if(keys.s)L.y+=sp;
+  if(mouseY!==null&&!keys.w&&!keys.s)L.y+=(mouseY-PH/2-L.y)*.35;
+  // derecha: jugador 2 o CPU
+  if(twoP){if(keys.ArrowUp)R.y-=sp;if(keys.ArrowDown)R.y+=sp}
+  else{const target=ball.vx>0?ball.y-PH/2+BS/2:H/2-PH/2;const d=target-R.y;R.y+=Math.max(-6.2,Math.min(6.2,d*.12))}
+  for(const p of[L,R])p.y=Math.max(0,Math.min(H-PH,p.y));
+  if(ball.wait){ball.y=H/2;return}
+  ball.x+=ball.vx;ball.y+=ball.vy;
+  if(ball.y<0){ball.y=0;ball.vy*=-1;beep(226,.04)}
+  if(ball.y>H-BS){ball.y=H-BS;ball.vy*=-1;beep(226,.04)}
+  if(ball.vx<0&&ball.x<=40+PW&&ball.x>=40-BS&&ball.y+BS>=L.y&&ball.y<=L.y+PH){ball.x=40+PW;hit(L,true)}
+  if(ball.vx>0&&ball.x+BS>=W-40-PW&&ball.x<=W-40&&ball.y+BS>=R.y&&ball.y<=R.y+PH){ball.x=W-40-PW-BS;hit(R,false)}
+  if(ball.x<-BS||ball.x>W){
+    const rightScored=ball.x<0;
+    if(rightScored)R.s++;else L.s++;
+    beep(150,.35);flash=12;
+    if(L.s>=WIN||R.s>=WIN){
+      state='over';
+      winner=L.s>R.s?(twoP?'JUGADOR 1':'TÚ'):(twoP?'JUGADOR 2':'LA CPU');
+      burst(160);beep(660,.15);setTimeout(()=>beep(880,.3),160);
+    }else resetBall(rightScored?-1:1);
+  }
+}
+
+function txt(s,x,y,size,col,align){ctx.font=size+'px "Press Start 2P", monospace';ctx.fillStyle=col||'#e8ffe8';ctx.textAlign=align||'center';ctx.fillText(s,x,y)}
+
+function drawCake(cx,cy,time){
+  // pastel pixelado con 54 en velitas
+  ctx.fillStyle='#ff5d8f';ctx.fillRect(cx-70,cy,140,40);
+  ctx.fillStyle='#ffcc33';ctx.fillRect(cx-90,cy+40,180,46);
+  ctx.fillStyle='#fff';for(let i=0;i<9;i++)ctx.fillRect(cx-88+i*20,cy+40,12,10);
+  for(let i=0;i<5;i++){const x=cx-56+i*28;ctx.fillStyle='#7df9ff';ctx.fillRect(x,cy-26,8,26);
+    const fl=Math.sin(time/120+i)*2;ctx.fillStyle='#ffdd55';ctx.fillRect(x+1,cy-40+fl,6,12);ctx.fillStyle='#ff8800';ctx.fillRect(x+2,cy-36+fl,4,6)}
+}
+
+function draw(time){
+  ctx.fillStyle=flash>0?'#0d1a0d':'#050805';ctx.fillRect(0,0,W,H);if(flash>0)flash--;
+  ctx.shadowColor='#bfffbf';ctx.shadowBlur=10;
+  // red central
+  ctx.fillStyle='#e8ffe855';for(let y=10;y<H;y+=36)ctx.fillRect(W/2-3,y,6,20);
+  // marcador
+  txt(String(L.s),W/2-110,90,64,'#e8ffe8');txt(String(R.s),W/2+110,90,64,'#e8ffe8');
+  // paletas y bola
+  ctx.fillStyle='#e8ffe8';ctx.fillRect(40,L.y,PW,PH);ctx.fillRect(W-40-PW,R.y,PW,PH);
+  if(state!=='intro'&&!(ball.wait&&Math.floor(time/300)%2))ctx.fillRect(ball.x,ball.y,BS,BS);
+  ctx.shadowBlur=0;
+  if(state==='intro'){
+    ctx.fillStyle='#050805dd';ctx.fillRect(0,0,W,H);
+    drawCake(W/2,170,time);
+    txt('¡54 AÑOS DE PONG!',W/2,330,30,'#ffcc33');
+    txt('1972  -  2026',W/2,375,18,'#d9c8ff');
+    if(Math.floor(time/500)%2)txt('PULSA ESPACIO O TOCA PARA JUGAR',W/2,450,16,'#e8ffe8');
+    txt('EVITA PERDER LA BOLA PARA UNA PUNTUACIÓN ALTA',W/2,520,12,'#888');
+  }else if(state==='play'&&ball.wait&&!paused){
+    txt('ESPACIO O TOCA PARA SACAR',W/2,H-40,14,'#888');
+  }
+  if(paused&&state==='play'){ctx.fillStyle='#000a';ctx.fillRect(0,0,W,H);txt('PAUSA',W/2,H/2,40,'#ffcc33')}
+  if(state==='over'){
+    ctx.fillStyle='#000b';ctx.fillRect(0,0,W,H);
+    txt('¡GANA '+winner+'!',W/2,H/2-40,34,'#ffcc33');
+    txt('FELIZ CUMPLEAÑOS, PONG',W/2,H/2+20,18,'#ff5d8f');
+    if(Math.floor(time/500)%2)txt('ESPACIO O TOCA PARA REVANCHA',W/2,H/2+90,14,'#e8ffe8');
+  }
+  // confeti
+  for(const c of confetti){c.x+=c.vx;c.y+=c.vy;c.vy+=.25;c.vx*=.99;c.r+=.2;c.l--;ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.r);ctx.fillStyle=c.c;ctx.fillRect(-5,-3,10,6);ctx.restore()}
+  confetti=confetti.filter(c=>c.l>0&&c.y<H+20);
+}
+
+let acc=0,last=performance.now();
+function loop(now){
+  acc+=Math.min(now-last,100);last=now;
+  while(acc>=1000/60){if(state==='play'&&!paused)step();acc-=1000/60}
+  draw(now);requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function action(){
+  if(state==='intro'||state==='over'){newGame();beep(520,.08);return}
+  if(ball.wait&&!paused){serve();return}
+  togglePause();
+}
+function togglePause(){if(state!=='play')return;paused=!paused;upd()}
+
+addEventListener('keydown',e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if([' ','ArrowUp','ArrowDown'].includes(e.key))e.preventDefault();
+  if(k===' '){action();return}
+  if(k==='p'){togglePause();return}
+  keys[k]=true;
+  if(k==='w'||k==='s')mouseY=null;
+});
+addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=false});
+function ptr(e){const r=cv.getBoundingClientRect();mouseY=(e.clientY-r.top)/r.height*H}
+cv.addEventListener('pointermove',ptr);
+cv.addEventListener('pointerdown',e=>{ptr(e);action()});
+
+const b1=document.getElementById('b1'),b2=document.getElementById('b2'),bp=document.getElementById('bp'),bs=document.getElementById('bs');
+function upd(){b1.classList.toggle('on',!twoP);b2.classList.toggle('on',twoP);bp.textContent=paused?'Seguir':'Pausa';bs.textContent='Sonido: '+(sound?'sí':'no')}
+b1.onclick=()=>{twoP=false;newGame()};
+b2.onclick=()=>{twoP=true;newGame()};
+bp.onclick=()=>{if(state==='play')togglePause()};
+document.getElementById('br').onclick=newGame;
+bs.onclick=()=>{sound=!sound;upd()};
+}
+</script>
+</body>
+</html>
