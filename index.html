@@ -47,10 +47,11 @@ footer{text-align:center;color:#888;padding:0 16px 40px;font-size:18px}
    - carpeta: el nombre de la carpeta en GitHub (con / al final)
    - texto: una descripción corta
    - color: color de la marquesina y el botón
-   - pantalla: "pong" para la animación de Pong, o "estrellas"
+   - pantalla: "pong", "snake" o "estrellas"
    ============================================================ */
 const programas=[
   {nombre:'PONG',carpeta:'pong/',texto:'Homenaje al clásico de Atari de 1972. Uno o dos jugadores, primero a 11.',color:'#ffcc33',pantalla:'pong'},
+  {nombre:'SNAKE',carpeta:'snake/',texto:'La serpiente de los celulares de finales de los 90, con 9 niveles de velocidad.',color:'#9fd17a',pantalla:'snake'},
 ];
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -81,6 +82,17 @@ function frame(){
       for(let y=4;y<200;y+=14)x.fillRect(158,y,4,8);
       x.fillRect(14,s.ly,6,40);x.fillRect(300,s.ry,6,40);x.fillRect(b.x,b.y,6,6);
       x.font='16px "Press Start 2P", monospace';x.textAlign='center';x.fillText('5',120,28);x.fillText('4',200,28);
+    }else if(s.tipo==='snake'){
+      // pantalla LCD verde con una serpiente que deambula
+      x.shadowBlur=0;x.fillStyle='#b4c79a';x.fillRect(0,0,320,200);
+      s.f=(s.f||0)+1;
+      if(!s.sn){s.sn=[{x:10,y:8},{x:9,y:8},{x:8,y:8},{x:7,y:8},{x:6,y:8},{x:5,y:8}];s.d={x:1,y:0}}
+      if(s.f%6===0){
+        if(Math.random()<.18){const t=s.d.x?{x:0,y:Math.random()<.5?1:-1}:{x:Math.random()<.5?1:-1,y:0};s.d=t}
+        const h={x:(s.sn[0].x+s.d.x+32)%32,y:(s.sn[0].y+s.d.y+20)%20};s.sn.unshift(h);s.sn.pop();
+      }
+      x.fillStyle='#22301a';for(const c of s.sn)x.fillRect(c.x*10,c.y*10,9,9);
+      x.fillRect(250,60,4,12);x.fillRect(246,64,12,4);
     }else{
       for(const t of s.st){t.x-=t.v;if(t.x<0){t.x=320;t.y=Math.random()*200}x.fillRect(t.x,t.y,2,2)}
       x.fillStyle=s.col;x.font='14px "Press Start 2P", monospace';x.textAlign='center';x.fillText('PRESS START',160,106);
